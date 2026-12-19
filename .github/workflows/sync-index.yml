@@ -1,0 +1,39 @@
+name: Sync plugin catalog
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 0 * * *"
+
+permissions:
+  contents: write
+
+jobs:
+  sync-index:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download and validate catalog
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp)"
+          trap 'rm -f "$tmp"' EXIT
+          curl --fail --location --silent --show-error --retry 3 --retry-all-errors \
+            "https://cdn.jsdelivr.net/npm/dsh-plugin-catalog/index.json" \
+            --output "$tmp"
+          python -m json.tool "$tmp" >/dev/null
+          install -m 0644 "$tmp" index.json
+
+      - name: Commit catalog update
+        run: |
+          if git diff --quiet -- index.json; then
+            echo "index.json is already up to date"
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.json
+          git commit -m "chore: sync plugin catalog"
+          git push
